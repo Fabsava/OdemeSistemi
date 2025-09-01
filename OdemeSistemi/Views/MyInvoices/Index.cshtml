@@ -1,0 +1,27 @@
+﻿@model IEnumerable<EntityLayer.Entity.Invoice>
+@{
+    ViewData["Title"] = "Faturalarım";
+}
+<h2>Faturalarım</h2>
+<table class="table table-striped align-middle">
+    <thead>
+    <tr>
+        <th>#</th><th>Başlık</th><th>Tutar</th><th>Durum</th><th>Tarih</th><th></th>
+    </tr>
+    </thead>
+    <tbody>
+    @foreach (var f in Model)
+    {
+        var badge = f.Status=="Paid" ? "bg-success" : (f.Status=="Unpaid" ? "bg-warning" : "bg-secondary");
+        <tr>
+            <td>@f.InvoiceId</td>
+            <td>@f.Title</td>
+            <td>@f.Total.ToString("0.00") @f.Currency</td>
+            <td><span class="badge @badge">@f.Status</span></td>
+            <td>@f.CreatedAt</td>
+            <td><a class="btn btn-sm btn-primary" asp-action="Details" asp-route-id="@f.InvoiceId">Görüntüle</a></td>
+        </tr>
+    }
+    </tbody>
+</table>
+

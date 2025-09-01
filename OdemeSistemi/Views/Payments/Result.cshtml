@@ -1,0 +1,20 @@
+﻿@model EntityLayer.Entity.Payment
+@{
+    ViewData["Title"] = "Ödeme Sonucu";
+    var ok = string.Equals(Model.Status, "Success", StringComparison.OrdinalIgnoreCase);
+}
+<h2>Ödeme Sonucu</h2>
+
+<div class="card p-3">
+    <p><b>PaymentId:</b> @Model.PaymentId</p>
+    <p><b>Tutar:</b> @Model.Amount.ToString("0.00") @Model.Currency</p>
+    <p><b>Durum:</b> <span class="badge @(ok ? "bg-success" : "bg-danger")">@Model.Status</span></p>
+    @if (Model.CompletedAt.HasValue)
+    {
+        <p><b>Tamamlanma:</b> @Model.CompletedAt.Value</p>
+    }
+</div>
+
+<div class="mt-3">
+    <a class="btn btn-primary" asp-action="New">Yeni Ödeme</a>
+</div>

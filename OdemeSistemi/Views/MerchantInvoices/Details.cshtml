@@ -1,0 +1,32 @@
+﻿@model EntityLayer.Entity.Invoice
+@{
+    ViewData["Title"] = "Fatura Detayı (Firma)";
+    var items = (IEnumerable<EntityLayer.Entity.InvoiceItem>)ViewBag.Items ?? Enumerable.Empty<EntityLayer.Entity.InvoiceItem>();
+}
+<h2>Fatura #@Model.InvoiceId</h2>
+
+<div class="mb-2"><b>Başlık:</b> @Model.Title</div>
+<div class="mb-2"><b>Müşteri:</b> @Model.User?.Email</div>
+<div class="mb-2"><b>Firma:</b> @Model.Merchant?.MerchantName</div>
+<div class="mb-2"><b>Durum:</b> <span class="badge @(Model.Status=="Paid"?"bg-success":(Model.Status=="Unpaid"?"bg-warning":"bg-secondary"))">@Model.Status</span></div>
+
+<table class="table table-sm">
+    <thead><tr><th>Kalem</th><th>Adet</th><th>Birim</th><th>Tutar</th></tr></thead>
+    <tbody>
+    @foreach (var i in items)
+    {
+        <tr>
+            <td>@i.Name</td>
+            <td>@i.Quantity</td>
+            <td>@i.UnitPrice.ToString("0.00")</td>
+            <td>@(i.UnitPrice * i.Quantity).ToString("0.00")</td>
+        </tr>
+    }
+    </tbody>
+</table>
+
+<div class="h4">Toplam: @Model.Total.ToString("0.00") @Model.Currency</div>
+
+<div class="mt-3">
+    <a class="btn btn-outline-primary" asp-action="Index" asp-route-merchantId="@Model.MerchantId">Listeye Dön</a>
+</div>

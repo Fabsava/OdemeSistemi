@@ -1,0 +1,96 @@
+﻿@model IEnumerable<EntityLayer.Entity.Invoice>
+@{
+    ViewData["Title"] = "Faturalar (Firma)";
+    var merchants  = (IEnumerable<EntityLayer.Entity.Merchant>)ViewBag.Merchants;
+    var selectedId = (int)ViewBag.SelectedMerchantId;
+    bool isAdmin   = ViewBag.IsAdmin is bool b && b;
+    var selectedName = (string?)ViewBag.ForceMerchantName
+        ?? merchants.FirstOrDefault(x => x.MerchantId == selectedId)?.MerchantName
+        ?? "Firma";
+}
+<h2>Faturalar (Firma)</h2>
+
+@if (isAdmin)
+{
+    <!-- ADMIN: dropdown ile firma değiştirir -->
+    <form method="get" class="mb-3 d-flex">
+        @{
+            var selectList = new SelectList(merchants, "MerchantId", "MerchantName", selectedId);
+        }
+        <select name="merchantId" class="form-select me-2" style="max-width:280px" asp-items="selectList"></select>
+        <button class="btn btn-outline-primary">Filtrele</button>
+        <a class="btn btn-primary ms-auto" asp-action="Create" asp-route-merchantId="@selectedId">Yeni Fatura</a>
+    </form>
+}
+else
+{
+    <!-- MERCHANT/STAFF: sabit firma, seçim yok -->
+    <div class="mb-3 d-flex align-items-center">
+        <div class="form-control-plaintext fw-semibold">@selectedName</div>
+        <a class="btn btn-primary ms-auto" asp-action="Create" asp-route-merchantId="@selectedId">Yeni Fatura</a>
+    </div>
+}
+
+<table class="table table-striped align-middle">
+    <thead><tr><th>#</th><th>Başlık</th><th>Müşteri</th><th>Tutar</th><th>Durum</th><th>Tarih</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var f in Model)
+    {
+        var badgeClass = f.Status=="Paid" ? "bg-success" : (f.Status=="Unpaid" ? "bg-warning" : "bg-secondary");
+        <tr data-invoice-id="@f.InvoiceId">
+            <td>@f.InvoiceId</td>
+            <td>@f.Title</td>
+            <td>@f.User?.Email</td>
+            <td>@f.Total.ToString("0.00") @f.Currency</td>
+            <td><span data-role="status" class="badge @badgeClass">@f.Status</span></td>
+            <td>@f.CreatedAt</td>
+            <td><a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@f.InvoiceId">Detay</a></td>
+        </tr>
+    }
+    </tbody>
+</table>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/7.0.5/signalr.min.js"></script>
+<script>
+ (function () {
+   var merchantId = @Convert.ToInt32(ViewBag.SelectedMerchantId ?? 0);
+   const ding = new Audio('@Url.Content("~/sounds/cash.mp3")');
+   let unlocked = false;
+   window.addEventListener('click', () => {
+     if (unlocked) return;
+     ding.play().then(()=>{ ding.pause(); ding.currentTime=0; unlocked=true; });
+   }, { once:true });
+
+   function markPaid(invId){
+     const row = document.querySelector(`tr[data-invoice-id="${invId}"]`);
+     if (!row) return;
+     const badge = row.querySelector('[data-role="status"]');
+     if (badge){
+       badge.textContent = 'Paid';
+       badge.classList.remove('bg-warning','bg-secondary');
+       badge.classList.add('bg-success');
+     }
+   }
+
+   const connection = new signalR.HubConnectionBuilder()
+     .withUrl("/hubs/payment")
+     .withAutomaticReconnect()
+     .configureLogging(signalR.LogLevel.Information)
+     .build();
+
+   connection.on("PaymentUpdated", function (p) {
+     if (p && Array.isArray(p.invoiceIds)) {
+       p.invoiceIds.forEach(markPaid);
+       ding.play().catch(()=>{});
+     }
+   });
+
+   async function start(){
+     try {
+       await connection.start();
+       await connection.invoke("JoinMerchant", merchantId);
+     } catch(e){ setTimeout(start, 2000); }
+   }
+   start();
+ })();
+</script>

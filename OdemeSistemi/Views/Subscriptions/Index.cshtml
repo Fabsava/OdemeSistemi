@@ -1,0 +1,63 @@
+﻿@model IEnumerable<EntityLayer.Entity.Subscription>
+@{
+    ViewData["Title"] = "Abonelikler";
+}
+<h2>Abonelikler</h2>
+
+@if (TempData["msg"] != null)
+{
+     <div class="alert alert-success">@TempData["msg"]</div>
+}
+@if (TempData["err"] != null)
+{
+     <div class="alert alert-danger">@TempData["err"]</div>
+}
+
+<a class="btn btn-primary mb-3" asp-action="Create">Yeni Abonelik</a>
+
+<table class="table table-striped align-middle">
+    <thead><tr><th>#</th><th>Ad</th><th>Başlangıç</th><th>Bitiş</th><th>Aktif</th><th>Limit (Firma/Kullanıcı)</th><th></th></tr></thead>
+    <tbody>
+        @foreach (var s in Model)
+        {
+            <tr>
+                <td>@s.SubscriptionId</td>
+                <td>@s.Name</td>
+                <td>@s.StartAt</td>
+                <td>@(s.EndAt?.ToString() ?? "-")</td>
+                <td>@(s.IsActive ? "Evet" : "Hayır")</td>
+                <td>@s.MaxMerchants / @s.MaxUsers</td>
+                <td class="text-end">
+                    <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#subModal" data-id="@s.SubscriptionId">Detay</button>
+                    <a class="btn btn-sm btn-outline-secondary" asp-action="Firms" asp-route-id="@s.SubscriptionId">Firmalar</a>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+<!-- Modal -->
+<div class="modal fade" id="subModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Abonelik Detayı</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body" id="subModalBody">
+                <div class="text-muted">Yükleniyor...</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+    <script>
+        const modal = document.getElementById('subModal');
+        modal.addEventListener('show.bs.modal', e => {
+          const id = e.relatedTarget?.getAttribute('data-id');
+          if(!id) return;
+          fetch(`/Subscriptions/Details/${id}`)
+            .then(r => r.text())
+            .then(html => { document.getElementById('subModalBody').innerHTML = html; });
+        });
+    </script>

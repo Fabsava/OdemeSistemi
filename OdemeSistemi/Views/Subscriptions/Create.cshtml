@@ -1,0 +1,19 @@
+﻿@model IEnumerable<EntityLayer.Entity.Merchant>
+@{
+    var sid = (int)ViewBag.SubscriptionId;
+}
+<h2>Firmalar – Abone #@sid</h2>
+<table class="table table-striped">
+    <thead><tr><th>#</th><th>Ad</th><th>IBAN</th><th>Aktif</th></tr></thead>
+    <tbody>
+    @foreach (var m in Model)
+    {
+        <tr>
+            <td>@m.MerchantId</td>
+            <td>@m.MerchantName</td>
+            <td>@m.SettlementIban</td>
+            <td>@(m.IsActive ? "Evet" : "Hayır")</td>
+        </tr>
+    }
+    </tbody>
+</table>    

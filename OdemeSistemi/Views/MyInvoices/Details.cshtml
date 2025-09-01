@@ -1,0 +1,36 @@
+﻿@model EntityLayer.Entity.Invoice
+@{
+    ViewData["Title"] = "Fatura Detayı";
+    var items = (IEnumerable<EntityLayer.Entity.InvoiceItem>)ViewBag.Items;
+}
+<h2>Fatura #@Model.InvoiceId</h2>
+<p><b>Başlık:</b> @Model.Title</p>
+<p><b>Firma:</b> @Model.Merchant.MerchantName</p>
+
+<table class="table table-sm">
+    <thead><tr><th>Kalem</th><th>Adet</th><th>Birim Fiyat</th><th>Tutar</th></tr></thead>
+    <tbody>
+    @foreach (var i in items)
+    {
+        <tr><td>@i.Name</td><td>@i.Quantity</td><td>@i.UnitPrice</td><td>@(i.UnitPrice*i.Quantity)</td></tr>
+    }
+    </tbody>
+</table>
+
+<div class="h4">Toplam: @Model.Total.ToString("0.00") @Model.Currency</div>
+
+@if (Model.Status == "Unpaid")
+{
+    <form asp-controller="MyInvoices"
+          asp-action="Pay"
+          asp-route-id="@Model.InvoiceId"
+          method="post">
+        <button class="btn btn-success mt-2" type="submit">Öde</button>
+        @Html.AntiForgeryToken()
+    </form>
+}
+else
+{
+    <span class="badge bg-success">Ödendi</span>
+    <a class="btn btn-outline-primary ms-2" asp-controller="Payments" asp-action="Result" asp-route-id="@Model.PaymentId">Ödeme Makbuzu</a>
+}

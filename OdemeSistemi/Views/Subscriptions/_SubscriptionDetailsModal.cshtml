@@ -1,0 +1,75 @@
+﻿@model EntityLayer.Entity.Subscription
+@{
+    bool canManage = ViewBag.CanManage is bool b && b;
+}
+<div class="row g-3">
+    <div class="col-md-6">
+        <form asp-action="Update" method="post" class="card p-3">
+            <input type="hidden" asp-for="SubscriptionId" />
+            <div class="mb-2">
+                <label class="form-label">Ad</label>
+                <input class="form-control" asp-for="Name" />
+            </div>
+            <div class="row">
+                <div class="col">
+                    <label class="form-label">Başlangıç</label>
+                    <input class="form-control" asp-for="StartAt" type="datetime-local"
+                           value="@(Model.StartAt.ToString("yyyy-MM-ddTHH:mm"))" />
+                </div>
+                <div class="col">
+                    <label class="form-label">Bitiş</label>
+                    <input class="form-control" asp-for="EndAt" type="datetime-local"
+                           value="@(Model.EndAt?.ToString("yyyy-MM-ddTHH:mm"))" />
+                </div>
+            </div>
+            <div class="row mt-2">
+                <div class="col">
+                    <label class="form-label">Firma Limiti</label>
+                    <input class="form-control" asp-for="MaxMerchants" type="number" min="1" />
+                </div>
+                <div class="col">
+                    <label class="form-label">Kullanıcı Limiti</label>
+                    <input class="form-control" asp-for="MaxUsers" type="number" min="1" />
+                </div>
+            </div>
+            <div class="form-check mt-2">
+                <input class="form-check-input" asp-for="IsActive" />
+                <label class="form-check-label" for="IsActive">Aktif</label>
+            </div>
+            <div class="mt-2">
+                <label class="form-label">Notlar</label>
+                <textarea class="form-control" asp-for="Notes"></textarea>
+            </div>
+            @Html.AntiForgeryToken()
+            <button class="btn btn-primary mt-3" type="submit" @(canManage ? null : "disabled")>Kaydet</button>
+        </form>
+    </div>
+
+    <div class="col-md-6">
+        <form asp-action="CreateUser" method="post" class="card p-3">
+            <input type="hidden" name="subscriptionId" value="@Model.SubscriptionId" />
+            <div class="mb-2">
+                <label class="form-label">Email</label>
+                <input name="email" class="form-control" required />
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Ad Soyad</label>
+                <input name="fullName" class="form-control" />
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Rol</label>
+                <select name="role" class="form-select">
+                    <option value="Merchant">Merchant</option>
+                    <option value="Customer">Customer</option>
+                </select>
+            </div>
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="tenantAdmin" id="tenantAdmin" />
+                <label class="form-check-label" for="tenantAdmin">Abone Yöneticisi (Tenant Admin)</label>
+            </div>
+            @Html.AntiForgeryToken()
+            <button class="btn btn-success mt-3" type="submit" @(canManage ? null : "disabled")>Kullanıcı Oluştur</button>
+            <div class="form-text">Yeni kullanıcıya varsayılan şifre gönder; sonra değiştirir.</div>
+        </form>
+    </div>
+</div>

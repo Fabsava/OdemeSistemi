@@ -1,0 +1,54 @@
+﻿@model DashboardVm
+@{
+    ViewData["Title"] = "Panel";
+}
+<h2>Özet (Son 30 Gün)</h2>
+
+<div class="row g-3">
+    <div class="col-md-3">
+        <div class="card p-3 shadow-sm">
+            <div class="text-muted">Toplam İşlem</div>
+            <div class="h3">@Model.TotalCount</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card p-3 shadow-sm">
+            <div class="text-muted">Başarılı</div>
+            <div class="h3 text-success">@Model.SuccessCount</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card p-3 shadow-sm">
+            <div class="text-muted">Başarısız</div>
+            <div class="h3 text-danger">@Model.FailedCount</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card p-3 shadow-sm">
+            <div class="text-muted">Hacim</div>
+            <div class="h3">@Model.Volume.ToString("0.00") TL</div>
+        </div>
+    </div>
+</div>
+
+<h3 class="mt-4">Son İşlemler</h3>
+<table class="table table-striped align-middle">
+    <thead>
+    <tr>
+        <th>#</th><th>Tarih</th><th>Tutar</th><th>Durum</th><th>İşlem</th>
+    </tr>
+    </thead>
+    <tbody>
+    @foreach (var p in Model.Latest)
+    {
+        var ok = string.Equals(p.Status, "Success", StringComparison.OrdinalIgnoreCase);
+        <tr>
+            <td>@p.PaymentId</td>
+            <td>@p.CreatedAt</td>
+            <td>@p.Amount.ToString("0.00") @p.Currency</td>
+            <td><span class="badge @(ok ? "bg-success" : (p.Status=="Pending"?"bg-secondary":"bg-danger"))">@p.Status</span></td>
+            <td><a class="btn btn-sm btn-outline-primary" asp-controller="Payments" asp-action="Result" asp-route-id="@p.PaymentId">Görüntüle</a></td>
+        </tr>
+    }
+    </tbody>
+</table>
