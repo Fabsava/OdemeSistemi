@@ -1,0 +1,63 @@
+﻿@{
+    ViewData["Title"] = "Kullanıcı Oluştur";
+    var subs = ViewBag.Subscriptions as IEnumerable<EntityLayer.Entity.Subscription>;
+}
+
+<h2>Kullanıcı Oluştur</h2>
+<form asp-action="Create" method="post" class="card p-3" style="max-width:700px">
+    <div class="mb-2"><label class="form-label">Email</label><input name="email" class="form-control" required /></div>
+    <div class="mb-2"><label class="form-label">Ad Soyad</label><input name="fullName" class="form-control" /></div>
+
+    <div class="mb-2">
+        <label class="form-label">Rol</label>
+        <select name="role" class="form-select" id="roleSel">
+            <option value="Customer" selected>Customer</option>
+            <option value="Merchant">Merchant</option>
+        </select>
+    </div>
+
+    <div class="mb-2" id="companyWrap" style="display:none">
+        <label class="form-label">Firma Adı</label>
+        <input name="companyName" class="form-control" placeholder="Şirket adı" />
+    </div>
+
+    @* Yalnız Admin’e görünür *@
+    @if (subs != null)
+    {
+        <div class="mb-2">
+            <label class="form-label">Abonelik</label>
+            <select name="subscriptionId" class="form-select">
+                @foreach (var s in subs)
+                {
+                    <option value="@s.SubscriptionId">#@s.SubscriptionId - @s.Name</option>
+                }
+            </select>
+        </div>
+    }
+
+    <!-- TenantAdmin -->
+    <div class="form-check mb-2">
+        <input class="form-check-input" type="checkbox" id="isTenantAdmin" name="isTenantAdmin" value="true" />
+        <input type="hidden" name="isTenantAdmin" value="false" />
+        <label class="form-check-label" for="isTenantAdmin">Abone Yöneticisi</label>
+    </div>
+
+    <!-- SendEmail -->
+    <div class="form-check mb-2">
+        <input class="form-check-input" type="checkbox" id="sendEmail" name="sendEmail" value="true" />
+        <input type="hidden" name="sendEmail" value="false" />
+        <label class="form-check-label" for="sendEmail">Geçici şifreyi e-posta ile gönder</label>
+    </div>
+
+    @Html.AntiForgeryToken()
+    <button class="btn btn-primary mt-2">Oluştur</button>
+</form>
+
+<script>
+    (function(){
+      const sel = document.getElementById('roleSel');
+      const wrap = document.getElementById('companyWrap');
+      function toggle(){ wrap.style.display = sel.value === 'Merchant' ? '' : 'none'; }
+      sel.addEventListener('change', toggle); toggle();
+    })();
+</script>

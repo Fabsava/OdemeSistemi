@@ -13,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using OdemeSistemi.Models;
 using System.Security.Claims;
 using Helpers;
+using Workers;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -36,7 +37,6 @@ builder.Services.AddScoped<IMerchantDal, EfMerchantDal>();
 builder.Services.AddScoped<IPaymentDal, EfPaymentDal>();
 builder.Services.AddScoped<IPaymentDetailDal, EfPaymentDetailDal>();
 builder.Services.AddScoped<ITransactionLogDal, EfTransactionLogDal>();
-
 builder.Services.AddScoped<IUserService, UserManager>();
 builder.Services.AddScoped<IMerchantService, MerchantManager>();
 builder.Services.AddScoped<IPaymentService, PaymentManager>();
@@ -48,7 +48,6 @@ builder.Services.AddSingleton<IPaymentProviderResolver, PaymentProviderResolver>
 builder.Services.AddScoped<ISubscriptionDal, EfSubscriptionDal>();
 builder.Services.AddHttpClient("webhook");
 builder.Services.AddScoped<IWebhookNotifier, WebhookNotifier>();
-// DAL kaydı:
 builder.Services.AddScoped<IWebhookEndpointDal, EfWebhookEndpointDal>();
 builder.Services.AddScoped<IMerchantApiKeyDal, EfMerchantApiKeyDal>();
 builder.Services.AddScoped<IPaymentLinkDal, EfPaymentLinkDal>();
@@ -56,14 +55,20 @@ builder.Services.AddScoped<IRefundDal, EfRefundDal>();
 builder.Services.AddScoped<IInvoiceDal, EfInvoiceDal>();
 builder.Services.AddScoped<IInvoiceItemDal, EfInvoiceItemDal>();
 builder.Services.AddScoped<IMerchantMemberDal, EfMerchantMemberDal>();
-
+builder.Services.AddScoped<IInstallmentPlanDal, EfInstallmentPlanDal>();
+builder.Services.AddScoped<IInstallmentItemDal, EfInstallmentItemDal>();
+builder.Services.AddScoped<IInstallmentPaymentDal, EfInstallmentPaymentDal>();
+builder.Services.AddScoped<IPaymentRoutingDal, EfPaymentRoutingDal>();
 builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Smtp"));
 builder.Services.AddSingleton<IEmailSender, MailKitEmailSender>();
 builder.Services.AddScoped<ILedgerEntryDal, EfLedgerEntryDal>();
 builder.Services.AddScoped<IPayoutDal, EfPayoutDal > ();
-
+builder.Services.AddSingleton<IReceiptRenderer, QuestPdfReceiptRenderer>();
 builder.Services.AddControllersWithViews();
-
+builder.Services.AddScoped<IInstallmentService, InstallmentManager>();
+builder.Services.AddScoped<IMonthlyStatementDal, EfMonthlyStatementDal>();
+builder.Services.AddScoped<IMonthlyStatementLineDal, EfMonthlyStatementLineDal>();
+builder.Services.AddScoped<IStatementService, StatementManager>();
 builder.Services.AddScoped<TenantGuard>();
 builder.Services.Configure<PayTROptions>(builder.Configuration.GetSection("PaymentProviders:PayTR"));
 builder.Services.AddHttpClient<PayTRAdapter>();
@@ -72,7 +77,11 @@ builder.Services.AddSingleton<IPaymentProvider>(sp =>
     // Fake provider
     return new FakePayTRAdapter(); // Aşağıdaki sınıf
 });
-
+builder.Services.AddScoped<IReminderService, ReminderService>();
+builder.Services.AddScoped<IReminderTaskDal, EfReminderTaskDal>();
+builder.Services.AddSingleton<ISmsSender, NullSmsSender>();
+builder.Services.AddSingleton<IWhatsAppSender, NullWhatsAppSender>();
+builder.Services.AddHostedService<ReminderWorker>();
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
@@ -162,6 +171,35 @@ app.UseHttpsRedirection();
 app.UseRouting();
 
 app.UseAuthentication();
+app.Use(async (ctx, next) =>
+{
+    var path = ctx.Request.Path.Value?.ToLowerInvariant() ?? "";
+    bool allow =
+        path.StartsWith("/account/login")
+        || path.StartsWith("/account/logout")
+        || path.StartsWith("/account/changepassword")
+        || path.StartsWith("/identity") // varsa
+        || path.StartsWith("/css")
+        || path.StartsWith("/js")
+        || path.StartsWith("/lib")
+        || path.StartsWith("/images")
+        || path.StartsWith("/hubs")   // SignalR
+        || path.StartsWith("/favicon")
+        || path.StartsWith("/assets");
+
+    if (ctx.User?.Identity?.IsAuthenticated == true && !allow)
+    {
+        var um = ctx.RequestServices.GetRequiredService<UserManager<ApplicationUser>>();
+        var u = await um.GetUserAsync(ctx.User);
+        if (u?.MustChangePassword == true)
+        {
+            ctx.Response.Redirect("/Account/ChangePassword?force=1");
+            return;
+        }
+    }
+
+    await next();
+});
 app.UseAuthorization();
 
 app.UseStaticFiles();

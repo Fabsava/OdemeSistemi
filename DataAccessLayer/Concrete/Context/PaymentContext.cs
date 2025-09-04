@@ -20,6 +20,13 @@ public class PaymentContext : IdentityDbContext<ApplicationUser, ApplicationRole
     public DbSet<LedgerEntry> LedgerEntries { get; set; }
     public DbSet<Payout> Payouts { get; set; }
     public DbSet<Subscription> Subscriptions { get; set; }
+    public DbSet<InstallmentPlan> InstallmentPlans { get; set; }
+    public DbSet<InstallmentItem> InstallmentItems { get; set; }
+    public DbSet<InstallmentPayment> InstallmentPayments { get; set; }
+    public DbSet<PaymentRouting> PaymentRoutings { get; set; }
+    public DbSet<MonthlyStatementLine> MonthlyStatementLines { get; set; }
+    public DbSet<MonthlyStatement> MonthlyStatements { get; set; }
+    public DbSet<ReminderTask> ReminderTasks { get; set; }
     public PaymentContext(DbContextOptions<PaymentContext> options) : base(options)
     {
     }

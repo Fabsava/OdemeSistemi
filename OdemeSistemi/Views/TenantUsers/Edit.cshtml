@@ -1,0 +1,23 @@
+﻿@model EntityLayer.Entity.ApplicationUser
+@{
+    ViewData["Title"] = "Kullanıcı Düzenle";
+}
+<h2>Kullanıcı Düzenle</h2>
+<form asp-action="Edit" method="post" class="card p-3" style="max-width:600px">
+    <input type="hidden" asp-for="Id" />
+    <div class="mb-2"><label class="form-label">Email</label><input class="form-control" asp-for="Email" disabled /></div>
+    <div class="mb-2"><label class="form-label">Ad Soyad</label><input class="form-control" asp-for="FullName" /></div>
+    <div class="mb-2">
+        <label class="form-label">Rol</label>
+        <select name="role" class="form-select">
+            <option value="Merchant">Merchant</option>
+            <option value="Customer">Customer</option>
+        </select>
+    </div>
+    <div class="form-check mb-2">
+        <input class="form-check-input" type="checkbox" name="isTenantAdmin" id="isTenantAdmin" @(Model.IsTenantAdmin?"checked":null) />
+        <label class="form-check-label" for="isTenantAdmin">Abone Yöneticisi</label>
+    </div>
+    @Html.AntiForgeryToken()
+    <button class="btn btn-primary mt-2">Kaydet</button>
+</form>

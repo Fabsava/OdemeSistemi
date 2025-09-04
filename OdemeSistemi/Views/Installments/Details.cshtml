@@ -1,0 +1,63 @@
+﻿@using System.Globalization
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model EntityLayer.Entity.InstallmentPlan
+@{
+    var items = (IEnumerable<EntityLayer.Entity.InstallmentItem>)ViewBag.Items;
+    var remaining = (decimal)ViewBag.Remaining;
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
+    ViewData["Title"] = "Taksit Planı";
+}
+<h3>Taksit Planı #@Model.InstallmentPlanId — Fatura #@Model.InvoiceId</h3>
+<div class="mb-2">Durum: <b>@Model.Status</b> | Kalan: <b>@remaining.ToString("0.00") @Model.Currency</b></div>
+
+@if (Model.UpfrontDiscountPercent > 0 && Model.UpfrontDiscountUntil.HasValue && DateTime.Now <= Model.UpfrontDiscountUntil.Value)
+{
+    <form asp-action="PayUpfront" method="post" class="d-inline">
+        <input type="hidden" name="planId" value="@Model.InstallmentPlanId" />
+        @Html.AntiForgeryToken()
+        <button class="btn btn-success">Peşin Öde (İndirimli)</button>
+    </form>
+}
+
+
+
+<table class="table table-striped mt-3">
+    <thead><tr><th>#</th><th>Vade</th><th>Ana</th><th>Faiz</th><th>Ücret</th><th>Toplam</th><th>Ödenen</th><th>Kalan</th><th></th></tr></thead>
+    <tbody>
+        @foreach (var r in items)
+        {
+            decimal rem = Math.Round(r.Remaining, 2);
+            string raw    = rem.ToString("0.##", tr); 
+            string pretty = rem.ToString("N2",  tr);  
+            <tr>
+                <td>@r.No</td>
+                <td>@r.DueDate.ToString("dd.MM.yyyy")</td>
+                <td class="text-end">@r.Principal.ToString("N2", tr)</td>
+                <td class="text-end">@r.Interest.ToString("N2", tr)</td>
+                <td class="text-end">@r.Fee.ToString("N2", tr)</td>
+                <td class="text-end">@r.Total.ToString("N2", tr)</td>
+                <td class="text-end">@r.PaidAmount.ToString("N2", tr)</td>
+                <td class="text-end">@rem.ToString("N2", tr)</td>
+                <td>
+                    @if (r.Remaining > 0)
+                    {
+                        <form asp-action="PayItem" method="post" class="d-inline">
+                            <input type="hidden" name="itemId" value="@r.InstallmentItemId" />
+                            <input type="hidden" name="amount" value="@raw" />
+                            <input class="form-control form-control-sm d-inline-block text-end"
+                                   style="width:120px" inputmode="decimal" lang="tr"
+                                   value="@pretty" readonly />
+
+                            @Html.AntiForgeryToken()
+                            <button class="btn btn-primary btn-sm ms-1" type="submit">Öde</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <span class="badge bg-success">Ödendi</span>
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

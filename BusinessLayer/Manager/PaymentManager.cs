@@ -22,13 +22,18 @@ public class PaymentManager : IPaymentService
     private readonly IInvoiceDal _invoiceDal;
     private readonly IHubContext<PaymentHub> _hub;
     private readonly ILedgerService _ledger;
+    private IReceiptRenderer _receipt;
+    private readonly IPaymentRoutingDal _routeDal;
+    private readonly IInstallmentService _installments;
+    private readonly IStatementService _statements;
+    private readonly IReminderService _reminders;
     public PaymentManager(
         IPaymentDal paymentDal,
         IMerchantDal merchantDal,
         IPaymentDetailDal detailDal,
         ITransactionLogDal logDal,
         IPaymentProviderResolver resolver,
-        IUserDal userDal, IWebhookNotifier webhook, IEmailSender email, IInvoiceDal invoiceDal, IHubContext<PaymentHub> hub, ILedgerService ledger) // NEW
+        IUserDal userDal, IWebhookNotifier webhook, IEmailSender email, IInvoiceDal invoiceDal, IHubContext<PaymentHub> hub, ILedgerService ledger, IReceiptRenderer receipt, IPaymentRoutingDal routeDal, IInstallmentService installments, IStatementService statements, IReminderService reminders) // NEW
     {
         _paymentDal = paymentDal;
         _merchantDal = merchantDal;
@@ -41,6 +46,11 @@ public class PaymentManager : IPaymentService
         _invoiceDal = invoiceDal;
         _hub = hub;
         _ledger = ledger;
+        this._receipt = receipt;
+        _routeDal = routeDal;
+        _installments = installments;
+        _statements = statements;
+        _reminders = reminders;
     }
 
     public void Add(Payment payment) => _paymentDal.Insert(payment);
@@ -114,114 +124,20 @@ public class PaymentManager : IPaymentService
         return result;
     }
 
-    public async Task<VerifyCallbackResult> VerifyAsync(int paymentId, IDictionary<string, string> form, string? rawBody, CancellationToken ct = default)
+    public async Task<VerifyCallbackResult> VerifyAsync(
+    int paymentId,
+    IDictionary<string, string> form,
+    string? rawBody,
+    CancellationToken ct = default)
     {
+        const string STATUS_SUCCESS = "Success";
+        const string STATUS_FAILED = "Failed";
+
         var payment = _paymentDal.GetById(paymentId) ?? throw new Exception("Payment not found");
         var merchant = _merchantDal.GetById(payment.MerchantId) ?? throw new Exception("Merchant not found");
 
         var provider = _resolver.Resolve((PaymentProviderType)merchant.ProviderType);
         var ver = await provider.VerifyCallbackAsync(form, rawBody, ct);
-
-
-        // using OdemeSistemi.Hubs;   // PaymentHub için
-        // ...
-
-        if (ver.Verified)
-        {
-            // daha önce final değilse (Success/Failed) güncelle
-            var wasFinal = string.Equals(payment.Status, "Success", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(payment.Status, "Failed", StringComparison.OrdinalIgnoreCase);
-
-            if (!wasFinal)
-            {
-                payment.Status = ver.Status;
-                if (ver.Status == "Success") payment.CompletedAt = DateTime.Now;
-                payment.ProviderTransactionId ??= ver.ProviderTransactionId;
-                _paymentDal.Update(payment);
-
-                // sadece ilk kez Success’e geçince tetikle
-                var transitionedToSuccess = string.Equals(ver.Status, "Success", StringComparison.OrdinalIgnoreCase);
-
-                if (transitionedToSuccess)
-                {
-                    // 1) Kullanıcıya makbuz e-postası
-                    var u = _userDal.GetById(payment.UserId);
-                    if (!string.IsNullOrWhiteSpace(u?.Email))
-                    {
-                        var html = $@"
-                    <h3>Ödemeniz Alındı</h3>
-                    <p>Merhaba {u.FullName},</p>
-                    <p><b>{payment.Amount:0.00} {payment.Currency}</b> tutarındaki ödemeniz başarıyla tamamlandı.</p>
-                    <p>İşlem No: <b>{payment.PaymentId}</b><br/>
-                    Tarih: {payment.CompletedAt}</p>
-                    <p>Teşekkürler.</p>";
-                        await _email.SendAsync(u.Email, "Ödeme Makbuzu", html, "Ödemeniz alındı.", ct);
-                    }
-
-                    // 2) Webhook
-                    await _webhook.NotifyPaymentAsync(payment, ct);
-
-                    // 3) İlgili faturaları Paid yap + id'leri topla
-                    var invs = _invoiceDal.GetList(x => x.PaymentId == payment.PaymentId);
-                    var changedIds = new List<int>();
-                    foreach (var inv in invs)
-                    {
-                        if (inv.Status != "Paid")
-                        {
-                            inv.Status = "Paid";
-                            _invoiceDal.Update(inv);
-                            changedIds.Add(inv.InvoiceId);
-                        }
-                    }
-                    await _ledger.AddPaymentSuccessAsync(payment, ct);
-                    // 4) SignalR yayınları: Firma listesi + tekil fatura sayfaları
-                    try
-                    {
-                        var payer = _userDal.GetById(payment.UserId);
-
-                        // Firma paneli (liste) için
-                        await _hub.Clients
-                            .Group(PaymentHub.MerchantGroup(payment.MerchantId))   // GroupName kullanıyorsan onu koy
-                            .SendAsync("PaymentUpdated", new
-                            {
-                                paymentId = payment.PaymentId,
-                                amount = payment.Amount,
-                                currency = payment.Currency,
-                                userEmail = payer?.Email,
-                                completedAt = payment.CompletedAt?.ToString("O"),
-                                invoiceIds = changedIds
-                            }, ct);
-
-                        // Tekil fatura sayfaları için
-                        foreach (var id in changedIds)
-                        {
-                            await _hub.Clients
-                                .Group(PaymentHub.InvoiceGroup(id))
-                                .SendAsync("InvoicePaid", new { invoiceId = id, paymentId = payment.PaymentId }, ct);
-                        }
-
-                        _logDal.Insert(new TransactionLog
-                        {
-                            PaymentId = payment.PaymentId,
-                            Message = $"HUB SENT to merchant:{payment.MerchantId} invs:[{string.Join(",", changedIds)}]",
-                            LogDate = DateTime.Now
-                        });
-                    }
-                    catch (Exception ex)
-                    {
-                        _logDal.Insert(new TransactionLog
-                        {
-                            PaymentId = payment.PaymentId,
-                            Message = "HUB FAIL: " + ex.Message,
-                            LogDate = DateTime.Now
-                        });
-                    }
-                }
-            }
-        }
-
-
-
 
         _logDal.Insert(new TransactionLog
         {
@@ -229,6 +145,242 @@ public class PaymentManager : IPaymentService
             Message = $"PayTR verify => {(ver.Verified ? "verified" : "bad-hash")} status:{ver.Status}",
             LogDate = DateTime.Now
         });
+
+        if (!ver.Verified)
+            return ver;
+
+        var wasFinal =
+            payment.Status.Equals(STATUS_SUCCESS, StringComparison.OrdinalIgnoreCase) ||
+            payment.Status.Equals(STATUS_FAILED, StringComparison.OrdinalIgnoreCase);
+
+        bool transitionedToSuccess = false;
+        if (!wasFinal)
+        {
+            // DB'de ilk kez bu statüye geçiyoruz
+            payment.Status = ver.Status;
+
+            if (string.Equals(ver.Status, STATUS_SUCCESS, StringComparison.OrdinalIgnoreCase))
+                payment.CompletedAt = DateTime.Now;
+
+            if (string.IsNullOrWhiteSpace(payment.ProviderTransactionId) && !string.IsNullOrWhiteSpace(ver.ProviderTransactionId))
+                payment.ProviderTransactionId = ver.ProviderTransactionId;
+
+            _paymentDal.Update(payment);
+
+            transitionedToSuccess = string.Equals(ver.Status, STATUS_SUCCESS, StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (transitionedToSuccess)
+        {
+            try
+            {
+                var u = _userDal.GetById(payment.UserId);
+                var userDisplay = !string.IsNullOrWhiteSpace(u?.FullName) ? u!.FullName : u?.Email ?? "müşteri";
+
+                Invoice? invoice = null;
+                IEnumerable<InvoiceItem>? items = null;
+                try
+                {
+                    invoice = _invoiceDal.GetList(x => x.PaymentId == payment.PaymentId).FirstOrDefault();
+
+                }
+                catch (Exception exFetch)
+                {
+                    _logDal.Insert(new TransactionLog
+                    {
+                        PaymentId = payment.PaymentId,
+                        Message = "INVOICE FETCH FAIL: " + exFetch.Message,
+                        LogDate = DateTime.Now
+                    });
+                }
+
+                var pdf = _receipt.RenderPaymentReceipt(payment, merchant, u!, invoice, items);
+
+                if (!string.IsNullOrWhiteSpace(u?.Email))
+                {
+                    var html = $@"
+<h3>Ödemeniz Alındı</h3>
+<p>Merhaba {System.Net.WebUtility.HtmlEncode(userDisplay)},</p>
+<p><b>{payment.Amount:0.00} {payment.Currency}</b> tutarındaki ödemeniz başarıyla tamamlandı.</p>
+<p>İşlem No: <b>{payment.PaymentId}</b><br/>
+Tarih: {(payment.CompletedAt?.ToString("dd.MM.yyyy HH:mm") ?? "-")}</p>
+<p>Makbuzunuzu ekte bulabilirsiniz.</p>
+<p>Teşekkürler.</p>";
+
+                    await _email.SendAsync(
+                        to: u!.Email!,
+                        subject: "Ödeme Makbuzu",
+                        htmlBody: html,
+                        textBody: "Ödemeniz alınmıştır. Makbuz ektedir.",
+                        attachments: new[]
+                        {
+                        new EmailAttachment($"Makbuz-{payment.PaymentId}.pdf", "application/pdf", pdf)
+                        },
+                        ct: ct
+                    );
+                }
+                else
+                {
+                    _logDal.Insert(new TransactionLog
+                    {
+                        PaymentId = payment.PaymentId,
+                        Message = "EMAIL SKIPPED: user email empty",
+                        LogDate = DateTime.Now
+                    });
+                }
+            }
+            catch (Exception exMail)
+            {
+                _logDal.Insert(new TransactionLog
+                {
+                    PaymentId = payment.PaymentId,
+                    Message = "EMAIL FAIL: " + exMail.Message,
+                    LogDate = DateTime.Now
+                });
+            }
+
+            try
+            {
+                await _webhook.NotifyPaymentAsync(payment, ct);
+            }
+            catch (Exception exWh)
+            {
+                _logDal.Insert(new TransactionLog
+                {
+                    PaymentId = payment.PaymentId,
+                    Message = "WEBHOOK FAIL: " + exWh.Message,
+                    LogDate = DateTime.Now
+                });
+            }
+
+            var changedIds = new List<int>();
+            try
+            {
+                var invs = _invoiceDal.GetList(x => x.PaymentId == payment.PaymentId);
+                foreach (var inv in invs)
+                {
+                    if (!string.Equals(inv.Status, "Paid", StringComparison.OrdinalIgnoreCase))
+                    {
+                        inv.Status = "Paid";
+                        _invoiceDal.Update(inv);
+                        changedIds.Add(inv.InvoiceId);
+                    }
+                }
+
+                await _ledger.AddPaymentSuccessAsync(payment, ct);
+            }
+            catch (Exception exInv)
+            {
+                _logDal.Insert(new TransactionLog
+                {
+                    PaymentId = payment.PaymentId,
+                    Message = "INVOICE/LEDGER FAIL: " + exInv.Message,
+                    LogDate = DateTime.Now
+                });
+            }
+
+            try
+            {
+                var payer = _userDal.GetById(payment.UserId);
+
+                await _hub.Clients
+                    .Group(PaymentHub.MerchantGroup(payment.MerchantId))
+                    .SendAsync("PaymentUpdated", new
+                    {
+                        paymentId = payment.PaymentId,
+                        amount = payment.Amount,
+                        currency = payment.Currency,
+                        userEmail = payer?.Email,
+                        completedAt = payment.CompletedAt?.ToString("O"),
+                    }, ct);
+
+                foreach (var id in changedIds)
+                {
+                    await _hub.Clients
+                        .Group(PaymentHub.InvoiceGroup(id))
+                        .SendAsync("InvoicePaid", new { invoiceId = id, paymentId = payment.PaymentId }, ct);
+                }
+
+                _logDal.Insert(new TransactionLog
+                {
+                    PaymentId = payment.PaymentId,
+                    Message = $"HUB SENT to merchant:{payment.MerchantId} invs:[{string.Join(",", changedIds)}]",
+                    LogDate = DateTime.Now
+                });
+            }
+            catch (Exception exHub)
+            {
+                _logDal.Insert(new TransactionLog
+                {
+                    PaymentId = payment.PaymentId,
+                    Message = "HUB FAIL: " + exHub.Message,
+                    LogDate = DateTime.Now
+                });
+            }
+
+            try
+            {
+                var route = _routeDal.GetList(r => r.PaymentId == payment.PaymentId).FirstOrDefault();
+                if (route?.InstallmentPlanId != null)
+                {
+                    await _installments.ApplyPaymentAsync(
+                        route.InstallmentPlanId.Value,
+                        payment.PaymentId,
+                        payment.Amount,
+                        payment.CompletedAt ?? DateTime.Now,
+                        ct);
+                }
+            }
+            catch (Exception exIns)
+            {
+                _logDal.Insert(new TransactionLog
+                {
+                    PaymentId = payment.PaymentId,
+                    Message = "INSTALLMENT APPLY FAIL: " + exIns.Message,
+                    LogDate = DateTime.Now
+                });
+            }
+            try
+            {
+                var route = _routeDal.GetList(r => r.PaymentId == payment.PaymentId).FirstOrDefault();
+                if (route?.StatementId != null)
+                {
+                    await _statements.MarkPaidAsync(
+                        route.StatementId.Value,
+                        payment.PaymentId,
+                        payment.CompletedAt ?? DateTime.Now,
+                        ct);
+                }
+            }
+            catch (Exception exSt)
+            {
+                _logDal.Insert(new TransactionLog
+                {
+                    PaymentId = payment.PaymentId,
+                    Message = "STATEMENT APPLY FAIL: " + exSt.Message,
+                    LogDate = DateTime.Now
+                });
+            }
+            await _reminders.CancelForInvoicesAsync(changedIds, "Invoice paid", ct);
+        }
+        else if (wasFinal)
+        {
+            _logDal.Insert(new TransactionLog
+            {
+                PaymentId = payment.PaymentId,
+                Message = $"DUP CALLBACK IGNORED (already final:{payment.Status})",
+                LogDate = DateTime.Now
+            });
+        }
+        else
+        {
+            _logDal.Insert(new TransactionLog
+            {
+                PaymentId = payment.PaymentId,
+                Message = $"NON-SUCCESS VERIFIED status:{payment.Status}",
+                LogDate = DateTime.Now
+            });
+        }
 
         return ver;
     }

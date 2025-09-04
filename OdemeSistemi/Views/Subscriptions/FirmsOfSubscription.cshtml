@@ -1,0 +1,44 @@
+﻿@model IEnumerable<EntityLayer.Entity.Merchant>
+@{
+    ViewData["Title"] = "Firmalar (Aboneye Özel)";
+    var sid = ViewBag.SubscriptionId is int ? (int)ViewBag.SubscriptionId : 0;
+}
+
+<h2>Firmalar – Abonelik #@sid</h2>
+
+<a class="btn btn-outline-secondary mb-3" asp-controller="Subscriptions" asp-action="Index">
+    ← Aboneliklere Dön
+</a>
+
+@if (Model == null || !Model.Any())
+{
+    <div class="alert alert-info">Bu abonelikte tanımlı firma yok.</div>
+}
+else
+{
+    <table class="table table-striped align-middle">
+        <thead>
+        <tr>
+            <th>#</th>
+            <th>Firma</th>
+            <th>Bildirim E-posta</th>
+            <th>IBAN</th>
+            <th>Aktif</th>
+            <th>Oluşturulma</th>
+        </tr>
+        </thead>
+        <tbody>
+        @foreach (var m in Model)
+        {
+            <tr>
+                <td>@m.MerchantId</td>
+                <td>@m.MerchantName</td>
+                <td>@(string.IsNullOrWhiteSpace(m.NotificationEmail) ? "-" : m.NotificationEmail)</td>
+                <td>@(string.IsNullOrWhiteSpace(m.SettlementIban) ? "-" : m.SettlementIban)</td>
+                <td>@(m.IsActive ? "Evet" : "Hayır")</td>
+                <td>@m.CreatedAt</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}

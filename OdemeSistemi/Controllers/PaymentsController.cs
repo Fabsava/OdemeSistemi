@@ -1,6 +1,7 @@
 ﻿using BusinessLayer.Models;
 using BusinessLayer.Services;
 using DataAccessLayer.Abstract;
+using DataAccessLayer.Repositories;
 using EntityLayer.Entity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -14,18 +15,25 @@ public class PaymentsController : Controller
     private readonly IMerchantService _merchantService;
     private readonly IPaymentService _paymentService;
     private readonly IPaymentDal _paymentDal;
-    private readonly UserManager<ApplicationUser> _userManager;  
-
+    private readonly UserManager<ApplicationUser> _userManager;
+    private readonly IInvoiceDal _invoiceDal;
+    private readonly IInvoiceItemDal _itemDal;
+    private readonly IReceiptRenderer _receipt;
+    private readonly IUserDal _userDal;
     public PaymentsController(
         IMerchantService merchantService,
         IPaymentService paymentService,
         IPaymentDal paymentDal,
-        UserManager<ApplicationUser> userManager) 
+        UserManager<ApplicationUser> userManager, IInvoiceDal invoiceDal, IInvoiceItemDal itemDal, IReceiptRenderer receipt, IUserDal userDal) 
     {
         _merchantService = merchantService;
         _paymentService = paymentService;
         _paymentDal = paymentDal;
-        _userManager = userManager;                            
+        _userManager = userManager;
+        _invoiceDal = invoiceDal;
+        _itemDal = itemDal;
+        _receipt = receipt;
+        _userDal = userDal;
     }
     [HttpGet]
     [AllowAnonymous]
@@ -34,7 +42,7 @@ public class PaymentsController : Controller
         ViewBag.Merchants = _merchantService.GetAll();
         return View(new CreatePaymentViewModel { Amount = 10.00m });
     }
-
+   
     [HttpPost]
     [AllowAnonymous]
     [ValidateAntiForgeryToken]
@@ -148,5 +156,21 @@ public class PaymentsController : Controller
         if (payment is null) return NotFound();
 
         return View(payment);
+    }
+
+    [HttpGet("/payments/{id:int}/receipt")]
+    public IActionResult Receipt(int id)
+    {
+        var p = _paymentDal.GetById(id);
+        if (p is null) return NotFound();
+
+        var merchant = _merchantService.GetById(p.MerchantId)!;
+        var user = _userDal.GetById(p.UserId)!;
+        var inv = _invoiceDal.GetList(x => x.PaymentId == p.PaymentId).FirstOrDefault();
+        var items = inv != null ? _itemDal.GetList(i => i.InvoiceId == inv.InvoiceId) : Enumerable.Empty<InvoiceItem>();
+
+        var bytes = _receipt.RenderPaymentReceipt(p, merchant, user, inv, items);
+        var fileName = $"Makbuz-{p.PaymentId}.pdf";
+        return File(bytes, "application/pdf", fileName);
     }
 }

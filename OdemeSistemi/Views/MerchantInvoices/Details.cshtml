@@ -2,8 +2,28 @@
 @{
     ViewData["Title"] = "Fatura Detayı (Firma)";
     var items = (IEnumerable<EntityLayer.Entity.InvoiceItem>)ViewBag.Items ?? Enumerable.Empty<EntityLayer.Entity.InvoiceItem>();
+    bool hasPlan = ViewBag.HasPlan == true;       // NEW
+    int? planId  = ViewBag.PlanId as int?;        // NEW
 }
 <h2>Fatura #@Model.InvoiceId</h2>
+
+@if (hasPlan)  {   <!-- NEW -->
+    <div class="alert alert-info d-flex align-items-center justify-content-between">
+        <span>Bu fatura için bir <b>taksit planı</b> mevcut.</span>
+        <a class="btn btn-sm btn-outline-primary"
+           asp-controller="Installments" asp-action="Details" asp-route-id="@planId">Planı Gör</a>
+    </div>
+}
+else
+{
+    <div class="alert alert-secondary d-flex align-items-center justify-content-between">
+        <span>Bu fatura için taksit planı yok.</span>
+        <a class="btn btn-sm btn-success"
+           asp-controller="Installments" asp-action="Create" asp-route-invoiceId="@Model.InvoiceId">
+            Plan Oluştur
+        </a>
+    </div>
+}
 
 <div class="mb-2"><b>Başlık:</b> @Model.Title</div>
 <div class="mb-2"><b>Müşteri:</b> @Model.User?.Email</div>

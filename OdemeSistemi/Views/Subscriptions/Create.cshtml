@@ -1,19 +1,59 @@
-﻿@model IEnumerable<EntityLayer.Entity.Merchant>
+﻿@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model OdemeSistemi.Controllers.SubscriptionsController.SubscriptionCreateVm
 @{
-    var sid = (int)ViewBag.SubscriptionId;
+    ViewData["Title"] = "Abonelik Ekle";
+    string ToLocal(DateTime dt) => dt.ToLocalTime().ToString("yyyy-MM-ddTHH:mm");
+    string ToLocalNullable(DateTime? dt) => dt.HasValue ? dt.Value.ToLocalTime().ToString("yyyy-MM-ddTHH:mm") : "";
 }
-<h2>Firmalar – Abone #@sid</h2>
-<table class="table table-striped">
-    <thead><tr><th>#</th><th>Ad</th><th>IBAN</th><th>Aktif</th></tr></thead>
-    <tbody>
-    @foreach (var m in Model)
-    {
-        <tr>
-            <td>@m.MerchantId</td>
-            <td>@m.MerchantName</td>
-            <td>@m.SettlementIban</td>
-            <td>@(m.IsActive ? "Evet" : "Hayır")</td>
-        </tr>
-    }
-    </tbody>
-</table>    
+
+<h2>Abonelik Ekle</h2>
+
+<form asp-action="Create" method="post" class="card p-3" style="max-width:720px">
+    <div class="mb-2">
+        <label asp-for="Name" class="form-label"></label>
+        <input asp-for="Name" class="form-control" />
+        <span class="text-danger" asp-validation-for="Name"></span>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label asp-for="StartAt" class="form-label">Başlangıç</label>
+            <input class="form-control" name="StartAt" type="datetime-local" value="@ToLocal(Model.StartAt)" />
+            <span class="text-danger" asp-validation-for="StartAt"></span>
+        </div>
+        <div class="col-md-6">
+            <label asp-for="EndAt" class="form-label">Bitiş</label>
+            <input class="form-control" name="EndAt" type="datetime-local" value="@ToLocalNullable(Model.EndAt)" />
+            <span class="text-danger" asp-validation-for="EndAt"></span>
+            <div class="form-text">Boş bırakılırsa açık uçlu olur.</div>
+        </div>
+    </div>
+
+    <div class="form-check my-3">
+        <input asp-for="IsActive" class="form-check-input" />
+        <label asp-for="IsActive" class="form-check-label">Aktif</label>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label asp-for="MaxMerchants" class="form-label">Firma Limiti</label>
+            <input asp-for="MaxMerchants" class="form-control" />
+            <span class="text-danger" asp-validation-for="MaxMerchants"></span>
+        </div>
+        <div class="col-md-6">
+            <label asp-for="MaxUsers" class="form-label">Kullanıcı Limiti</label>
+            <input asp-for="MaxUsers" class="form-control" />
+            <span class="text-danger" asp-validation-for="MaxUsers"></span>
+        </div>
+    </div>
+
+    @Html.AntiForgeryToken()
+    <div class="mt-3 d-flex gap-2">
+        <button class="btn btn-primary">Kaydet</button>
+        <a asp-action="Index" class="btn btn-outline-secondary">Vazgeç</a>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

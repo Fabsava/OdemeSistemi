@@ -1,0 +1,26 @@
+﻿@{
+    var inv = (EntityLayer.Entity.Invoice)ViewBag.Invoice;
+    ViewData["Title"] = "Taksit Planı Oluştur";
+}
+<h3>Fatura #@inv.InvoiceId – @inv.Total @inv.Currency</h3>
+<form asp-action="Create" method="post" class="card p-3" style="max-width:640px">
+    <input type="hidden" name="invoiceId" value="@inv.InvoiceId" />
+    <div class="row g-3">
+        <div class="col-md-4"><label class="form-label">Taksit Sayısı</label><input class="form-control" name="count" type="number" value="6" min="1" required /></div>
+        <div class="col-md-4"><label class="form-label">Aylık Oran (%)</label><input class="form-control" name="monthlyRate" type="text"
+                                                                                     inputmode="decimal" lang="tr" value="0,50" /></div>
+        <div class="col-md-4"><label class="form-label">Erteleme (Ay)</label><input class="form-control" name="deferMonths" type="number" value="0" /></div>
+    </div>
+    <div class="row g-3 mt-2">
+        <div class="col-md-6"><label class="form-label">Taksit Başına Ücret</label><input class="form-control" name="feePerInstallment" type="text"
+                                                                                          inputmode="decimal" lang="tr" value="0" /></div>
+        <div class="col-md-6"><label class="form-label">Peşin İndirim (%)</label><input class="form-control" name="upfrontDiscountPercent" type="text"
+                                                                                        inputmode="decimal" lang="tr" value="0" /></div>
+    </div>
+    <div class="mt-2">
+        <label class="form-label">Peşin İndirim Son Tarih</label>
+        <input class="form-control" name="upfrontUntil" type="date" />
+    </div>
+    @Html.AntiForgeryToken()
+    <button class="btn btn-primary mt-3">Oluştur</button>
+</form>

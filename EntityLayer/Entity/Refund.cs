@@ -1,7 +1,10 @@
-﻿namespace EntityLayer.Entity;
+﻿using System.ComponentModel.DataAnnotations;
+
+namespace EntityLayer.Entity;
 
 public class Refund
 {
+    [Key]
     public int RefundId { get; set; }
     public int PaymentId { get; set; }
     public decimal Amount { get; set; }

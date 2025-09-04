@@ -5,8 +5,12 @@
     var selectedId = (int)ViewBag.SelectedMerchantId;
     bool isAdmin   = ViewBag.IsAdmin is bool b && b;
     var selectedName = (string?)ViewBag.ForceMerchantName
-        ?? merchants.FirstOrDefault(x => x.MerchantId == selectedId)?.MerchantName
-        ?? "Firma";
+                       ?? merchants.FirstOrDefault(x => x.MerchantId == selectedId)?.MerchantName
+                       ?? "Firma";
+
+    // NEW: plan seti
+    var planIds = ViewBag.PlanInvoiceIds as System.Collections.Generic.HashSet<int>
+                  ?? new System.Collections.Generic.HashSet<int>();
 }
 <h2>Faturalar (Firma)</h2>
 
@@ -34,19 +38,38 @@ else
 <table class="table table-striped align-middle">
     <thead><tr><th>#</th><th>Başlık</th><th>Müşteri</th><th>Tutar</th><th>Durum</th><th>Tarih</th><th></th></tr></thead>
     <tbody>
-    @foreach (var f in Model)
-    {
-        var badgeClass = f.Status=="Paid" ? "bg-success" : (f.Status=="Unpaid" ? "bg-warning" : "bg-secondary");
-        <tr data-invoice-id="@f.InvoiceId">
-            <td>@f.InvoiceId</td>
-            <td>@f.Title</td>
-            <td>@f.User?.Email</td>
-            <td>@f.Total.ToString("0.00") @f.Currency</td>
-            <td><span data-role="status" class="badge @badgeClass">@f.Status</span></td>
-            <td>@f.CreatedAt</td>
-            <td><a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@f.InvoiceId">Detay</a></td>
-        </tr>
-    }
+        @foreach (var f in Model)
+        {
+            var badgeClass = f.Status == "Paid" ? "bg-success" : (f.Status == "Unpaid" ? "bg-warning" : "bg-secondary");
+            var hasPlan = planIds.Contains(f.InvoiceId);  // NEW
+            <tr data-invoice-id="@f.InvoiceId">
+                <td>@f.InvoiceId</td>
+                <td>
+                    @f.Title
+                    @if (hasPlan)
+                    {
+                        <span class="badge bg-info ms-2">Taksit Planı</span>
+                    }  @* NEW *@
+                </td>
+                <td>@f.User?.Email</td>
+                <td>@f.Total.ToString("0.00") @f.Currency</td>
+                <td><span data-role="status" class="badge @badgeClass">@f.Status</span></td>
+                <td>@f.CreatedAt</td>
+                <td>
+                    <a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@f.InvoiceId">Detay</a>
+                    @if (hasPlan)
+                    {
+                        <a class="btn btn-sm btn-outline-secondary ms-1"
+                           asp-controller="Installments" asp-action="Details" asp-route-id="@* planId istersen mapping ile gönderirsin *@">Plan</a>
+                    }
+                    else
+                    {
+                        <a class="btn btn-sm btn-success ms-1"
+                           asp-controller="Installments" asp-action="Create" asp-route-invoiceId="@f.InvoiceId">Plan Oluştur</a>
+                    }
+                </td>
+            </tr>
+        }
     </tbody>
 </table>
 

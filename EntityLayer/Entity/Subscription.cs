@@ -1,7 +1,10 @@
-﻿namespace EntityLayer.Entity;
+﻿using System.ComponentModel.DataAnnotations;
+
+namespace EntityLayer.Entity;
 
 public class Subscription
 {
+    [Key]
     public int SubscriptionId { get; set; }
     public string Name { get; set; } = "";  
     public int MaxMerchants { get; set; } = 10;  

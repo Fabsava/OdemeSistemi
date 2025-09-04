@@ -1,9 +1,11 @@
-﻿using DataAccessLayer.Abstract;
+﻿using BusinessLayer.Manager;
+using DataAccessLayer.Abstract;
 using EntityLayer.Entity;
 using Helpers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using System.ComponentModel.DataAnnotations;
 
 namespace OdemeSistemi.Controllers;
 [Authorize]
@@ -13,22 +15,26 @@ public class SubscriptionsController : Controller
     private readonly IMerchantDal _merchantDal;
     private readonly UserManager<ApplicationUser> _users;
     private readonly TenantGuard _guard;
+    private readonly UserManager<ApplicationUser> _userManager;
 
-    public SubscriptionsController(ISubscriptionDal subDal, IMerchantDal merchantDal, UserManager<ApplicationUser> users, TenantGuard guard)
+    public SubscriptionsController(ISubscriptionDal subDal, IMerchantDal merchantDal, UserManager<ApplicationUser> users, TenantGuard guard, UserManager<ApplicationUser> userManager)
     {
         _subDal = subDal; _merchantDal = merchantDal; _users = users; _guard = guard;
+        _userManager = userManager;
     }
 
-    // LISTE: Admin tümünü görür; TenantAdmin sadece kendisini görür
     public async Task<IActionResult> Index()
     {
         var (me, sid, isSysAdmin, isTenantAdmin) = await _guard.WhoAmI(User);
-        var list = isSysAdmin ? _subDal.GetAll()
-                              : (sid.HasValue ? _subDal.GetList(s => s.SubscriptionId == sid.Value) : new List<Subscription>());
+
+        var list = _subDal.GetAll().OrderBy(s => s.SubscriptionId).ToList();
+
+        ViewBag.MySid = sid;
+        ViewBag.CanManage = isSysAdmin; 
+        ViewBag.IsSysAdmin = isSysAdmin;
         return View(list);
     }
 
-    // DETAY (modal içerik): Admin veya kendi abonesinin TenantAdmin'i
     [HttpGet]
     public async Task<IActionResult> Details(int id)
     {
@@ -36,38 +42,75 @@ public class SubscriptionsController : Controller
         var sub = _subDal.GetById(id);
         if (sub is null) return NotFound();
 
-        if (!(isSysAdmin || (isTenantAdmin && sid == id)))
-            return Forbid();
+        // FORBID YOK: herkes görebilir, sadece yönetim butonlarını kapat
+        var usersCount = _users.Users.Count(u => u.SubscriptionId == id);
+        var firmsCount = _merchantDal.GetList(m => m.SubscriptionId == id).Count;
 
-        // küçük veri: kullanıcı sayıları / firma sayıları
-        var usersCount = sub.Users?.Count ?? 0;      // lazy olabilir; View tarafında gerekirse ayrı çek
-        var firmsCount = sub.Merchants?.Count ?? 0;
+        ViewBag.CanManage = isSysAdmin;     // << sadece Admin görecek
+        ViewBag.UsersCount = usersCount;
+        ViewBag.FirmsCount = firmsCount;
 
-        ViewBag.CanManage = isSysAdmin || (isTenantAdmin && sid == id);
         return PartialView("_SubscriptionDetailsModal", sub);
     }
 
     // ADMIN: Yeni abonelik
-    [Authorize(Roles = "Admin")]
-    [HttpGet] public IActionResult Create() => View(new Subscription { StartAt = DateTime.UtcNow });
+    public class SubscriptionCreateVm
+    {
+        [Required, StringLength(100)]
+        public string Name { get; set; }
+
+        [Required]
+        public DateTime StartAt { get; set; }
+
+        public DateTime? EndAt { get; set; }
+
+        public bool IsActive { get; set; } = true;
+
+        [Range(1, 10000)]
+        public int MaxMerchants { get; set; } = 10;
+
+        [Range(1, 100000)]
+        public int MaxUsers { get; set; } = 30;
+    }
 
     [Authorize(Roles = "Admin")]
-    [HttpPost, ValidateAntiForgeryToken]
-    public IActionResult Create(Subscription m)
+    [HttpGet]
+    public IActionResult Create()
+        => View(new SubscriptionCreateVm
+        {
+            StartAt = DateTime.UtcNow,
+            EndAt = DateTime.UtcNow.AddMonths(6),
+            IsActive = true,
+            MaxMerchants = 10,
+            MaxUsers = 30
+        });
+
+    [Authorize(Roles = "Admin")]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult Create(SubscriptionCreateVm vm)
     {
-        if (!ModelState.IsValid) return View(m);
-        _subDal.Insert(m);
-        TempData["msg"] = "Abonelik oluşturuldu.";
+        if (vm.EndAt.HasValue && vm.EndAt.Value < vm.StartAt)
+            ModelState.AddModelError(nameof(vm.EndAt), "Bitiş tarihi başlangıçtan önce olamaz.");
+        if (!ModelState.IsValid) return View(vm);
+
+        _subDal.Insert(new Subscription
+        {
+            Name = vm.Name,
+            StartAt = vm.StartAt,
+            EndAt = vm.EndAt,
+            IsActive = vm.IsActive,
+            MaxMerchants = vm.MaxMerchants,
+            MaxUsers = vm.MaxUsers
+        });
+        TempData["msg"] = "Abonelik eklendi.";
         return RedirectToAction(nameof(Index));
     }
 
-    // ADMIN veya TenantAdmin (kendi aboneliği): güncelle
+    [Authorize(Roles = "Admin")]
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Update(Subscription m)
+    public IActionResult Update(Subscription m)
     {
-        var (me, sid, isSysAdmin, isTenantAdmin) = await _guard.WhoAmI(User);
-        if (!(isSysAdmin || (isTenantAdmin && sid == m.SubscriptionId))) return Forbid();
-
         _subDal.Update(m);
         TempData["msg"] = "Abonelik güncellendi.";
         return RedirectToAction(nameof(Index));
@@ -112,15 +155,14 @@ public class SubscriptionsController : Controller
         return RedirectToAction(nameof(Index));
     }
 
-    // "Firmalar" butonu -> sadece bu aboneliğin firmaları
     [HttpGet]
     public async Task<IActionResult> Firms(int id)
     {
         var (me, sid, isSysAdmin, isTenantAdmin) = await _guard.WhoAmI(User);
-        if (!(isSysAdmin || (isTenantAdmin && sid == id))) return Forbid();
-
-        var firms = _merchantDal.GetList(m => m.SubscriptionId == id);
+        var firms = _merchantDal.GetList(m => m.SubscriptionId == id)
+            .OrderBy(m => m.MerchantId).ToList();
         ViewBag.SubscriptionId = id;
+        ViewBag.CanManage = isSysAdmin;    // sadece Admin olursa ileride ekle/düzenle butonu gösterirsin
         return View("FirmsOfSubscription", firms);
     }
 }

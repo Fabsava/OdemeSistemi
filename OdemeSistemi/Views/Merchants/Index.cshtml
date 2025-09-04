@@ -1,0 +1,89 @@
+﻿@model IEnumerable<EntityLayer.Entity.Merchant>
+@{
+    ViewData["Title"] = "Firmalar";
+    int? mySid = ViewBag.MySid as int?;
+    bool canManage = ViewBag.CanManage == true;   // Admin || TenantAdmin
+    bool isSysAdmin = ViewBag.IsSysAdmin == true; // salt admin
+}
+
+<h2>Firmalar</h2>
+@if (TempData["msg"] != null)
+{
+    <div class="alert alert-success">@TempData["msg"]</div>
+}
+
+@if (canManage)
+{
+    <a class="btn btn-primary mb-3" asp-action="Create">Yeni Firma</a>
+}
+else
+{
+    <div class="alert alert-info">Sadece görüntüleme modundasınız. Kendi aboneliğiniz dışındaki firmalarda işlem yapamazsınız.</div>
+}
+
+<table class="table table-striped align-middle">
+    <thead>
+        <tr><th>#</th><th>Ad</th><th>Abonelik</th><th>IBAN</th><th>Aktif</th><th>Komisyon</th><th class="text-end">İşlem</th></tr>
+    </thead>
+    <tbody>
+    @foreach (var m in Model)
+    {
+        // bu satır için gerçekten edit izni var mı?
+        bool canEdit = isSysAdmin || (canManage && mySid.HasValue && m.SubscriptionId == mySid.Value);
+        bool isMine  = isSysAdmin || (mySid.HasValue && m.SubscriptionId == mySid.Value);
+
+        var reason =
+            !isMine ? $"Bu firma senin aboneliğine ait değil (#{m.SubscriptionId})."
+                : (!canManage ? "Bu firmada işlem yetkin yok." : "");
+
+        <tr class="@(isMine ? "" : "table-light")">
+            <td>@m.MerchantId</td>
+            <td>@m.MerchantName</td>
+            <td>@m.SubscriptionId</td>
+            <td>@(string.IsNullOrWhiteSpace(m.SettlementIban) ? "-" : m.SettlementIban)</td>
+            <td>@(m.IsActive ? "Evet" : "Hayır")</td>
+            <td>@m.FeeRatePercent% + @m.FixedFee TL</td>
+            <td class="text-end">
+                <a class="btn btn-sm btn-outline-primary edit-btn"
+                   href="@Url.Action("Edit","Merchants", new { id = m.MerchantId })"
+                   data-allowed="@(canEdit ? "true" : "false")"
+                   data-reason="@reason"
+                   title="@(string.IsNullOrEmpty(reason) ? "Düzenle" : reason)">
+                    Düzenle
+                </a>
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+
+<script>
+    function showWarn(text){
+      let box = document.getElementById('warn-toasts');
+      if(!box){
+        box = document.createElement('div');
+        box.id = 'warn-toasts';
+        box.style.position = 'fixed';
+        box.style.right = '16px';
+        box.style.bottom = '16px';
+        box.style.zIndex = '2000';
+        document.body.appendChild(box);
+      }
+      const el = document.createElement('div');
+      el.className = 'alert alert-warning shadow';
+      el.textContent = text;
+      el.style.marginTop = '8px';
+      box.appendChild(el);
+      setTimeout(()=> el.remove(), 4000);
+    }
+
+    document.addEventListener('click', function(e){
+      const a = e.target.closest('a.edit-btn');
+      if(!a) return;
+      if(a.getAttribute('data-allowed') !== 'true'){
+        e.preventDefault();
+        const reason = a.getAttribute('data-reason') || 'Bu firmada işlem yetkiniz yok.';
+        showWarn(reason);
+      }
+    });
+</script>

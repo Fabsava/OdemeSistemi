@@ -1,0 +1,50 @@
+﻿@model EntityLayer.Entity.Merchant
+@{
+    ViewData["Title"] = "Firma Düzenle";
+    string subName = ViewBag.SubNameOnly as string ?? "Abonelik";
+}
+
+<h2>Firma Düzenle</h2>
+<form asp-action="Edit" method="post" class="card p-3" style="max-width:700px">
+    <input type="hidden" asp-for="MerchantId" />
+    <input type="hidden" asp-for="SubscriptionId" />
+
+    <div class="mb-2">
+        <label class="form-label">Abonelik</label>
+        <input class="form-control" value="@subName" disabled />
+        @* İstersen küçük yazıyla ID'yi bilgi amaçlı gösterebilirsin:
+           <div class="form-text">#@Model.SubscriptionId</div> *@
+    </div>
+
+    <div class="mb-2">
+        <label class="form-label">Firma Adı</label>
+        <input class="form-control" asp-for="MerchantName" required />
+    </div>
+    <div class="mb-2">
+        <label class="form-label">Bildirim E-Posta</label>
+        <input class="form-control" asp-for="NotificationEmail" />
+    </div>
+    <div class="mb-2">
+        <label class="form-label">IBAN</label>
+        <input class="form-control" asp-for="SettlementIban" />
+    </div>
+
+    <div class="row">
+        <div class="col">
+            <label class="form-label">Komisyon %</label>
+            <input class="form-control" asp-for="FeeRatePercent" type="number" step="0.01" />
+        </div>
+        <div class="col">
+            <label class="form-label">Sabit Ücret (TL)</label>
+            <input class="form-control" asp-for="FixedFee" type="number" step="0.01" />
+        </div>
+    </div>
+
+    <div class="form-check mt-2">
+        <input class="form-check-input" asp-for="IsActive" />
+        <label class="form-check-label" for="IsActive">Aktif</label>
+    </div>
+
+    @Html.AntiForgeryToken()
+    <button class="btn btn-primary mt-3">Kaydet</button>
+</form>

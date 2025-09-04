@@ -1,0 +1,35 @@
+﻿@model PaymentLinkOpenViewModel
+@{
+    ViewData["Title"] = "Ödeme Bağlantısı";
+}
+<div class="container py-4">
+    <div class="row justify-content-center">
+        <div class="col-lg-7">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <h3 class="h5 mb-3">Ödeme Başlat</h3>
+                    <div class="d-flex justify-content-between mb-2">
+                        <div>Ödeme No: <strong>@Model.PaymentId</strong></div>
+                        <div>Tutar: <strong>@Model.Amount.ToString("0.00") @Model.Currency</strong></div>
+                    </div>
+                    <hr />
+                    <div id="paytr-container">
+                        @if (!string.IsNullOrWhiteSpace(Model.Html))
+                        {
+                            @Html.Raw(Model.Html)  <!-- PayTR iFrame formu burada -->
+                        }
+                        else
+                        {
+                            <div class="alert alert-warning">
+                                Ödeme formu getirilemedi. Lütfen bağlantıyı tekrar deneyin.
+                            </div>
+                        }
+                    </div>
+                    <div class="small text-muted mt-3">
+                        Bağlantı: <code>@Model.Slug</code>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

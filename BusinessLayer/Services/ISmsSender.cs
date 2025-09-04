@@ -1,0 +1,6 @@
+﻿namespace BusinessLayer.Services;
+
+public interface ISmsSender
+{
+    Task SendAsync(string toPhoneE164, string message, CancellationToken ct = default);
+}

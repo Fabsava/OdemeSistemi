@@ -1,9 +1,13 @@
-﻿using BusinessLayer.Services;
+﻿using BusinessLayer.Models;
+using BusinessLayer.Services;
 using DataAccessLayer.Abstract;
+using DataAccessLayer.Repositories;
 using EntityLayer.Entity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using OdemeSistemi.Models;
+using System.Text.RegularExpressions;
 
 namespace OdemeSistemi.Controllers;
 
@@ -25,7 +29,39 @@ public class PaymentLinksController : Controller
         _paymentService = paymentService;
         _userManager = userManager;
     }
+    [HttpGet]
+    public async Task<IActionResult> Open(string slug, CancellationToken ct)
+    {
+        var link = _linkDal.GetList(l => l.Slug == slug && l.IsActive).FirstOrDefault();
+        if (link is null) return NotFound();
 
+        if (link.ExpiresAt.HasValue && link.ExpiresAt.Value < DateTime.Now)
+            return View("Open", new PaymentLinkOpenViewModel { Slug = slug, Html = "<div class='alert alert-warning'>Bağlantı süresi dolmuş.</div>" });
+
+        var m = Regex.Match(slug ?? "", @"^p(?<id>\d+)-");
+        if (!m.Success)
+            return View("Open", new PaymentLinkOpenViewModel { Slug = slug, Html = "<div class='alert alert-danger'>Geçersiz bağlantı.</div>" });
+
+        var paymentId = int.Parse(m.Groups["id"].Value);
+        var payment = _paymentService.GetById(paymentId);
+        if (payment is null)
+            return View("Open", new PaymentLinkOpenViewModel { Slug = slug, Html = "<div class='alert alert-danger'>Ödeme bulunamadı.</div>" });
+
+        var basket = new List<BasketItem> { new BasketItem("Monthly Statement Payment", payment.Amount, 1) };
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var email = ""; // istersen login kullanıcıdan çek
+
+        var res = await _paymentService.StartAsync(paymentId, ip, email, basket, ct);
+
+        return View("Open", new PaymentLinkOpenViewModel
+        {
+            PaymentId = paymentId,
+            Slug = slug,
+            Amount = payment.Amount,
+            Currency = payment.Currency,
+            Html = res.HtmlFormOrRedirectUrl ?? "<div class='alert alert-warning'>Ödeme formu alınamadı.</div>"
+        });
+    }
     // İşyeri panelinden link oluştur
     [HttpGet]
     public IActionResult Create()

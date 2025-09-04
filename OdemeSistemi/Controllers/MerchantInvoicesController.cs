@@ -1,6 +1,7 @@
 ﻿using BusinessLayer.Services;
 using DataAccessLayer.Abstract;
 using EntityLayer.Entity;
+using Helpers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -17,12 +18,14 @@ public class MerchantInvoicesController : Controller
     private readonly IEmailSender _email; // bildirim atmak istersen
     private readonly IMerchantMemberDal _memberDal;
     private readonly IMerchantDal _merchantDal;
+    private readonly IInstallmentPlanDal _planDal;
+    private readonly TenantGuard _guard;
     public MerchantInvoicesController(
         IInvoiceDal invDal,
         IInvoiceItemDal itemDal,
         IMerchantService merchantService,
         UserManager<ApplicationUser> userManager,
-        IEmailSender email, IMerchantMemberDal memberDal, IMerchantDal merchantDal)
+        IEmailSender email, IMerchantMemberDal memberDal, IMerchantDal merchantDal, IInstallmentPlanDal planDal, TenantGuard guard)
     {
         _invDal = invDal;
         _itemDal = itemDal;
@@ -31,6 +34,8 @@ public class MerchantInvoicesController : Controller
         _email = email;
         _memberDal = memberDal;
         _merchantDal = merchantDal;
+        _planDal = planDal;
+        _guard = guard;
     }
 
     [HttpGet]
@@ -42,10 +47,18 @@ public class MerchantInvoicesController : Controller
         var invoices = _invDal.GetList(x => x.MerchantId == selected.MerchantId)
             .OrderByDescending(x => x.CreatedAt).ToList();
 
+        // NEW: bu listedeki faturalardan hangilerinin planı var?
+        var invoiceIds = invoices.Select(i => i.InvoiceId).ToList();
+        var plans = _planDal.GetList(p => invoiceIds.Contains(p.InvoiceId));
+        var planInvoiceIdSet = new HashSet<int>(plans.Select(p => p.InvoiceId));
+
+        ViewBag.PlanInvoiceIds = planInvoiceIdSet; // NEW
+
         ViewBag.IsAdmin = isAdmin;
         ViewBag.Merchants = list;
         ViewBag.SelectedMerchantId = selected.MerchantId;
         ViewBag.ForceMerchantName = selected.MerchantName;
+
         return View(invoices);
     }
 
@@ -173,17 +186,16 @@ public class MerchantInvoicesController : Controller
         var isAdmin = me != null && await _userManager.IsInRoleAsync(me, "Admin");
         if (isAdmin)
         {
-            var all = _merchantService.GetAll();
+            var all = _merchantService.GetAll().Where(x => x.SubscriptionId == me.SubscriptionId).ToList();
             var sel = requestedId.HasValue ? all.FirstOrDefault(x => x.MerchantId == requestedId) : all.FirstOrDefault();
             return (all, sel, true);
         }
 
         var memberIds = _memberDal.GetList(x => x.UserId == me!.Id && x.IsActive).Select(x => x.MerchantId).ToList();
-        var list = _merchantDal.GetList(m => memberIds.Contains(m.MerchantId));
+        var list = _merchantDal.GetList(m => memberIds.Contains(m.MerchantId)).Where(x=>x.SubscriptionId==me.SubscriptionId).ToList();
         var selected = requestedId.HasValue ? list.FirstOrDefault(x => x.MerchantId == requestedId) : list.FirstOrDefault();
         return (list, selected, false);
     }
-    // Detay
     [HttpGet]
     public IActionResult Details(int id)
     {
@@ -192,6 +204,15 @@ public class MerchantInvoicesController : Controller
 
         var items = _itemDal.GetList(i => i.InvoiceId == id) ?? new List<InvoiceItem>();
         ViewBag.Items = items;
+
+        // NEW: plan bilgisi
+        var plan = _planDal.GetList(p => p.InvoiceId == id)
+            .OrderByDescending(p => p.InstallmentPlanId)
+            .FirstOrDefault();
+        ViewBag.HasPlan = plan != null;           // NEW
+        ViewBag.PlanId = plan?.InstallmentPlanId; // NEW
+
         return View(inv);
     }
+
 }

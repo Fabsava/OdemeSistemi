@@ -1,0 +1,93 @@
+﻿@model StatementsIndexVm
+@{
+    ViewData["Title"] = "Konsolide (Aylık) Tahsilat";
+}
+<div class="container py-4">
+    <h3 class="h5 mb-3">Aylık Konsolide Oluştur</h3>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <form id="genForm" class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label">Firma</label>
+                    <select class="form-select" name="merchantName" required>
+                        <option value="">Seçiniz...</option>
+                        @foreach (var n in Model.MerchantNames ?? new List<string>())
+                        {
+                            <option value="@n">@n</option>
+                        }
+                    </select>
+                    <div class="form-text">Yalnızca aboneliğinizdeki firmalar listelenir.</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Müşteri E-posta</label>
+                    <input type="email" class="form-control" name="userEmail" placeholder="musteri@ornek.com" required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Yıl</label>
+                    <input type="number" class="form-control" name="year" value="@Model.DefaultYear" required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Ay</label>
+                    <select class="form-select" name="month">
+                        @for (int m = 1; m <= 12; m++)
+                        {
+                            <option value="@m" selected="@(m==Model.DefaultMonth)">@m</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label class="form-label">Açıklama (opsiyonel)</label>
+                    <input type="text" class="form-control" name="note" placeholder="Örn. Eylül 2025 konsolide tahsilatı" />
+                </div>
+                <div class="col-12 d-flex justify-content-end">
+                    <button type="submit" class="btn btn-primary">Oluştur</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="resultArea"></div>
+</div>
+
+@section Scripts {
+    <script>
+        document.getElementById('genForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const qs = new URLSearchParams(fd).toString();
+
+            const res = await fetch('/Statements/Generate?' + qs, { method: 'POST' });
+            if (!res.ok) {
+                document.getElementById('resultArea').innerHTML =
+                    `<div class="alert alert-danger">İşlem başarısız (${res.status}).</div>`;
+                return;
+            }
+            const j = await res.json();
+            if (!j.ok) {
+                document.getElementById('resultArea').innerHTML =
+                    `<div class="alert alert-warning">Oluşturulamadı.</div>`;
+                return;
+            }
+
+            const html = `
+            <div class="card shadow-sm">
+              <div class="card-body">
+                <h5 class="card-title">Konsolide Oluşturuldu</h5>
+                <div class="row g-2 mb-2">
+                  <div class="col-md-3"><div><strong>StatementId:</strong> ${j.statementId}</div></div>
+                  <div class="col-md-3"><div><strong>PaymentId:</strong> ${j.paymentId}</div></div>
+                  <div class="col-md-3"><div><strong>Tutar:</strong> ${Number(j.total).toFixed(2)} TL</div></div>
+                </div>
+                <div class="mb-2">
+                  <a class="btn btn-success me-2" href="${j.payUrl}" target="_blank">Ödeme Sayfasını Aç</a>
+                  <a class="btn btn-outline-secondary" href="/Statements/Pdf/${j.statementId}" target="_blank">PDF İndir</a>
+                  <a class="btn btn-outline-primary ms-2" href="/Statements/Details/${j.statementId}" target="_blank">Detay</a>
+                </div>
+                <div class="small text-muted">Slug: <code>${j.slug}</code></div>
+              </div>
+            </div>`;
+            document.getElementById('resultArea').innerHTML = html;
+        });
+    </script>
+}

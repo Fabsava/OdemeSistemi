@@ -1,0 +1,209 @@
+﻿@{
+    ViewData["Title"] = "Raporlama & Panel";
+    var merchants = ViewBag.Merchants as IEnumerable<dynamic>;
+    var selMid = (int)(ViewBag.SelectedMerchantId ?? 0);
+    var from = (DateTime)ViewBag.From;
+    var to = (DateTime)ViewBag.To;
+    string dt(DateTime d) => d.ToString("yyyy-MM-ddTHH:mm");
+}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+
+<h2>Raporlama & Panel</h2>
+
+<form id="filterForm" class="row g-2 align-items-end mb-3">
+    <div class="col-md-3">
+        <label class="form-label">Başlangıç</label>
+        <input class="form-control" type="datetime-local" id="from" value="@dt(from)" />
+    </div>
+    <div class="col-md-3">
+        <label class="form-label">Bitiş</label>
+        <input class="form-control" type="datetime-local" id="to" value="@dt(to)" />
+    </div>
+    <div class="col-md-3">
+        <select id="merchantId" class="form-select">
+            <option value="0">Tümü</option>
+            @foreach (var m in merchants)
+            {
+                <option value="@m.MerchantId">@m.MerchantName</option>
+            }
+        </select>
+        <script>
+  document.getElementById('merchantId').value = '@selMid';
+</script>
+    </div>
+    <div class="col-md-3">
+        <button class="btn btn-primary w-100" type="submit">Uygula</button>
+    </div>
+</form>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-3">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="text-muted">Brüt Gelir</div><div class="h3" id="kpi-gross">-</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="text-muted">Net Gelir</div><div class="h3" id="kpi-net">-</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="text-muted">Ücret (Toplam)</div><div class="h3" id="kpi-fee">-</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="text-muted">Dönüşüm</div><div class="h3" id="kpi-conv">-</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-3">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="text-muted">Başarılı İşlem</div><div class="h3" id="kpi-succ">-</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="text-muted">Başarısız</div><div class="h3" id="kpi-fail">-</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="text-muted">Benzersiz Ödeyen</div><div class="h3" id="kpi-uniq">-</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="text-muted">Ort. Sepet</div><div class="h3" id="kpi-avg">-</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-md-8">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="h6">Günlük Gelir</div>
+                <canvas id="chDaily" height="120"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="h6">Vade/Aging (Ödenmemiş Faturalar)</div>
+                <canvas id="chAging" height="180"></canvas>
+                <div class="text-muted small mt-2">Bekleyen toplam: <b id="kpi-os">-</b></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mt-3">
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="h6">Firma Kırılımı</div>
+                <canvas id="chByMerchant" height="180"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="h6">Top Müşteriler</div>
+                <canvas id="chTopCustomers" height="180"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+    (() => {
+      const fmt = n => (typeof n==="number" ? n.toLocaleString('tr-TR', {minimumFractionDigits:2, maximumFractionDigits:2}) : "-");
+
+      let chDaily, chAging, chByMer, chTop;
+
+      async function load(){
+        const from = document.getElementById('from').value;
+        const to = document.getElementById('to').value;
+        const mid = document.getElementById('merchantId').value || 0;
+        const url = `/Reports/Data?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&merchantId=${mid}`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        // KPIs
+        document.getElementById('kpi-gross').textContent = fmt(data.kpis.gross) + " TL";
+        document.getElementById('kpi-net').textContent   = fmt(data.kpis.net)   + " TL";
+        document.getElementById('kpi-fee').textContent   = fmt(data.kpis.fee)   + " TL";
+        document.getElementById('kpi-conv').textContent  = (data.kpis.conversion||0).toFixed(2) + " %";
+        document.getElementById('kpi-succ').textContent  = data.kpis.successCount;
+        document.getElementById('kpi-fail').textContent  = data.kpis.failCount;
+        document.getElementById('kpi-uniq').textContent  = data.kpis.uniquePayers;
+        document.getElementById('kpi-avg').textContent   = fmt(data.kpis.avgTicket) + " TL";
+        document.getElementById('kpi-os').textContent    = fmt(data.kpis.invoicesOutstanding) + " TL";
+
+        // Daily
+        const labelsD = data.daily.map(x => x.date);
+        const valsD   = data.daily.map(x => x.sum);
+        if (chDaily) chDaily.destroy();
+        chDaily = new Chart(document.getElementById('chDaily'), {
+          type: 'line',
+          data: { labels: labelsD, datasets: [{ label: 'Gelir (TL)', data: valsD, tension: .2 }] },
+          options: { responsive:true, plugins:{ legend:{display:false} } }
+        });
+
+        // Aging
+        if (chAging) chAging.destroy();
+        chAging = new Chart(document.getElementById('chAging'), {
+          type: 'bar',
+          data: { labels: ['0-30', '31-60', '61-90', '90+'],
+                  datasets: [{ label:'Tutar (TL)', data:[data.aging.b0_30, data.aging.b31_60, data.aging.b61_90, data.aging.b90p] }] },
+          options: { responsive:true, plugins:{ legend:{display:false} } }
+        });
+
+        // By Merchant
+        const labelsM = data.byMerchant.map(x => x.merchantName);
+        const valsM   = data.byMerchant.map(x => x.sum);
+        if (chByMer) chByMer.destroy();
+        chByMer = new Chart(document.getElementById('chByMerchant'), {
+          type: 'bar',
+          data: { labels: labelsM, datasets: [{ label:'Gelir (TL)', data: valsM }] },
+          options: { responsive:true, plugins:{ legend:{display:false} } }
+        });
+
+        // Top Customers
+        const labelsC = data.topCustomers.map(x => x.name);
+        const valsC   = data.topCustomers.map(x => x.sum);
+        if (chTop) chTop.destroy();
+        chTop = new Chart(document.getElementById('chTopCustomers'), {
+          type: 'bar',
+          data: { labels: labelsC, datasets: [{ label:'Tutar (TL)', data: valsC }] },
+          options: { indexAxis: 'y', responsive:true, plugins:{ legend:{display:false} } }
+        });
+      }
+
+      document.getElementById('filterForm').addEventListener('submit', e => { e.preventDefault(); load(); });
+      load();
+    })();
+</script>

@@ -9,7 +9,7 @@ public class Invoice
     public int MerchantId { get; set; }           // faturayı kesen firma
     public int UserId { get; set; }               // faturanın sahibi kullanıcı
     public int? PaymentId { get; set; }           // ödendiyse bağlanır
-
+    public DateTime? DueDate { get; set; }
     public string Title { get; set; } = "Fatura";
     public decimal Total { get; set; }
     public string Currency { get; set; } = "TL";
